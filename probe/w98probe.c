@@ -4,10 +4,11 @@
  *   - physical memory (the BIOS's ACPI and SMBIOS tables, the graphics
  *     chip's registers), mapped with VMM's _MapPhysToLinear;
  *   - PCI configuration space (ports CF8h / CFCh);
- *   - the embedded controller's memory and pending events, by the ACPI
- *     protocol on ports 62h / 66h (commands 80h and 84h). LAPPROBE asks for
- *     those only when the laptop's DSDT declares an embedded controller.
- * It writes nothing to the machine but those commands and the PCI address.
+ *   - the embedded controller's memory, by the ACPI protocol on ports
+ *     62h / 66h (read command 80h). LAPPROBE asks only when the laptop's DSDT
+ *     declares an embedded controller, and only once: the BIOS uses the same
+ *     ports for the Fn keys, and events (query 84h) are the BIOS's to take.
+ * It writes nothing to the machine but that command and the PCI address.
  * It installs nothing, so it may be unloaded.
  *
  * Build: clang -target i686-pc-windows-msvc, linked to LE by tools/mkvxd.py.
@@ -168,11 +169,6 @@ static void request(W98PROBE_REQ *r)
         if (r->addr > 0xFF)
             r->status = W98PROBE_REFUSED;
         else if (!ec_command(0x80, 1, (u8)r->addr, &v))
-            r->status = W98PROBE_TIMEOUT;
-        r->value = v;
-        break;
-    case W98PROBE_OP_EC_QUERY:
-        if (!ec_command(0x84, 0, 0, &v))
             r->status = W98PROBE_TIMEOUT;
         r->value = v;
         break;

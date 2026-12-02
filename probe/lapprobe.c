@@ -10,12 +10,17 @@
  * the host bridge, the graphics chip and the LPC bridge, the graphics
  * chip's backlight registers, the embedded controller's 256 bytes, and
  * Samsung's BIOS call signature if the BIOS has one. Then a window stays
- * open: every key pressed in it is logged with its scan code, and so is
- * every embedded controller event and every byte of its memory that
- * changes - press each Fn key, pull the mains plug, close the window.
+ * open and logs every key pressed in it with its scan code: press each Fn
+ * key, close the window.
  *
- * It reads only (W98PROBE.VXD). The embedded controller is asked only when
- * the DSDT declares one (PNP0C09) and port 66h answers.
+ * It reads only (W98PROBE.VXD). The embedded controller is read once, before
+ * the window opens, and only when the DSDT declares one (PNP0C09) and port
+ * 66h answers. It is NOT touched while keys are pressed: without ACPI the
+ * BIOS handles the Fn keys itself through the same two ports, and a first
+ * version that polled the embedded controller's events and memory from the
+ * window froze a Samsung netbook the moment an Fn key was pressed. To see
+ * what the battery changes, run it once on mains and once on battery and
+ * compare the two reports.
  *
  * ANSI Win32, no C runtime: runs on Windows 98.
  */
@@ -29,7 +34,7 @@ static HANDLE vxd = INVALID_HANDLE_VALUE, out = INVALID_HANDLE_VALUE;
 static char dir[MAX_PATH];          /* our folder, with the last backslash */
 static W98PROBE_REQ req;
 static int ec_there;
-static u8 ec_now[256], ec_ok[256];
+static u8 ec_now[256], ec_ok[256];    /* the one reading, before the window */
 static DWORD t0;
 
 static void say(const char *fmt, ...)
@@ -341,9 +346,6 @@ static void ec_dump(void)
 
 /* ------------------------------------------------------- the key window */
 
-#define IDT_POLL    1
-#define IDT_EC      2
-
 static void stamp(char *b)
 {
     DWORD t = GetTickCount() - t0;
@@ -361,30 +363,9 @@ static LRESULT CALLBACK wnd_proc(HWND w, UINT m, WPARAM wp, LPARAM lp)
         stamp(ts);
         say("  %s  key %s  scan %s%02lX  vk %02lX\r\n", ts, m == WM_KEYUP || m == WM_SYSKEYUP ? "up  " : "down",
             lp & 0x01000000 ? "E0 " : "", ((u32)lp >> 16) & 0xFF, (u32)wp & 0xFF);
+        FlushFileBuffers(out);          /* on the disk at once: the next key may be the last */
         return 0;
     case WM_SYSCHAR:
-        return 0;
-    case WM_TIMER:
-        if (!ec_there)
-            return 0;
-        if (wp == IDT_POLL) {           /* an event waiting (SCI_EVT, bit 5)? take its number */
-            if (ask(W98PROBE_OP_EC_STATUS, 0, 0) && req.value != 0xFF && (req.value & 0x20) &&
-                ask(W98PROBE_OP_EC_QUERY, 0, 0)) {
-                stamp(ts);
-                say("  %s  EC event %02lX\r\n", ts, req.value);
-            }
-        } else {
-            static u8 v[256], ok[256];
-            u32 i;
-            if (!ec_read_all(v, ok))
-                return 0;
-            stamp(ts);
-            for (i = 0; i < 256; i++)
-                if (ok[i] && ec_ok[i] && v[i] != ec_now[i]) {
-                    say("  %s  EC[%02lX] %02X -> %02X\r\n", ts, i, ec_now[i], v[i]);
-                    ec_now[i] = v[i];
-                }
-        }
         return 0;
     case WM_PAINT: {
         PAINTSTRUCT ps;
@@ -395,9 +376,9 @@ static LRESULT CALLBACK wnd_proc(HWND w, UINT m, WPARAM wp, LPARAM lp)
             "Now, with this window in front:\n"
             "  1. Press every Fn key combination once (Fn+F1 ... Fn+F12, Fn+arrows),\n"
             "      slowly, and note the order.\n"
-            "  2. Pull the mains plug, wait ten seconds, put it back.\n"
-            "  3. Close this window.\n\n"
-            "Everything is logged to the PROBE file next to this program.";
+            "  2. Close this window.\n\n"
+            "Every key is logged to the PROBE file next to this program.\n"
+            "For the battery: run this once on mains and once on battery.";
         GetClientRect(w, &r);
         r.left += 12; r.top += 12;
         SelectObject(dc, GetStockObject(DEFAULT_GUI_FONT));
@@ -464,7 +445,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     backlight();
     sabi();
     ec_dump();
-    say("\r\n[Keys and events] seconds since the start; press each Fn key, pull the mains plug\r\n");
+    say("\r\n[Keys] seconds since the start; one line per key pressed in the window\r\n");
     FlushFileBuffers(out);
 
     memset(&wc, 0, sizeof(wc));
@@ -476,8 +457,6 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     RegisterClassA(&wc);
     w = CreateWindowExA(0, "LapProbe", "Laptop probe - press the Fn keys, then close", WS_OVERLAPPED | WS_CAPTION |
                         WS_SYSMENU | WS_VISIBLE, 60, 60, 460, 240, 0, 0, inst, 0);
-    SetTimer(w, IDT_POLL, 100, 0);
-    SetTimer(w, IDT_EC, 2000, 0);
     SetForegroundWindow(w);
     while (GetMessageA(&msg, 0, 0, 0) > 0) {
         TranslateMessage(&msg);

@@ -1,8 +1,8 @@
 /*
  * w98probe_api.h - interface between W98PROBE.VXD and LAPPROBE.EXE
  * (DeviceIoControl). The VxD only reads: physical memory, PCI configuration
- * space, and the embedded controller through its standard ports (62h / 66h)
- * with the read command (80h) and the event query (84h).
+ * space, and the embedded controller's memory through its standard ports
+ * (62h / 66h) with the read command (80h).
  */
 #ifndef W98PROBE_API_H
 #define W98PROBE_API_H
@@ -15,7 +15,6 @@
 #define W98PROBE_OP_PCI_READ    2       /* addr = bus << 16 | dev << 11 | fn << 8 | offset -> value (32 bits) */
 #define W98PROBE_OP_EC_STATUS   3       /* -> value = port 66h */
 #define W98PROBE_OP_EC_READ     4       /* addr (0..FFh) -> value */
-#define W98PROBE_OP_EC_QUERY    5       /* -> value = the pending event's number (0: none) */
 
 #define W98PROBE_OK             0
 #define W98PROBE_TIMEOUT        1       /* the embedded controller did not answer */
