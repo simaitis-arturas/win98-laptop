@@ -6,6 +6,8 @@
 #   programs/  FNKEYS.EXE    Fn keys: volume, mute, brightness
 #              FNHOOK.DLL    its system-wide keyboard hook
 #              LAPMGR.EXE    Laptop Manager: processor speed, battery, card drives
+#   probe/     LAPPROBE.EXE  reads what a new laptop's machine file needs,
+#              W98PROBE.VXD  read only (not installed by Setup)
 #
 # for the machine in machine/ (MACHINE_FILE, default the VAIO VPCW11S1E).
 #
@@ -74,4 +76,13 @@ $CC $UCFLAGS -DRT_GUI -o "$out/LAPMGR.EXE" "$M/lapmgr.c" "$M/cpulogic.c" "$M/bat
     $W98LINK -mwindows -Wl,--subsystem,windows:4.0 -e _WinMainCRTStartup \
     -lshell32 -ladvapi32 -lgdi32 -luser32 -lkernel32 -lgcc
 
+# ---- the probe: what a machine file for a new laptop is worked out from
+P=$here/probe
+vxd "$P/w98probe.c" w98probe W98PROBE.VXD W98PROBE "W98PROBE read-only hardware probe VxD"
+# shellcheck disable=SC2086
+$CC $UCFLAGS -I"$P" -DRT_GUI -o "$out/LAPPROBE.EXE" "$P/lapprobe.c" "$here/common/rt.c" \
+    $W98LINK -mwindows -Wl,--subsystem,windows:4.0 -e _WinMainCRTStartup \
+    -lgdi32 -luser32 -lkernel32 -lgcc
+
+ls -l "$out/W98PROBE.VXD" "$out/LAPPROBE.EXE"
 ls -l "$out/W98KEYS.VXD" "$out/W98CPU.VXD" "$out/FNKEYS.EXE" "$out/FNHOOK.DLL" "$out/LAPMGR.EXE"

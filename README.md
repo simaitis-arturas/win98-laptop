@@ -11,6 +11,7 @@ Sony, Intel or Microsoft.
 | `drivers/w98cpu/` | `W98CPU.VXD`: halts the processor when Windows is idle (HLT or MWAIT C2), switches SpeedStep high / low, reads the thermal sensor. Only on the Intel Atom N2xx; elsewhere it only halts | works on the VAIO |
 | `programs/fnkeys/` | `FNKEYS.EXE` + `FNHOOK.DLL` (FnKeys): volume, mute and brightness on the Fn keys, with a bar on screen; Fn Lock | works on the VAIO |
 | `programs/lapmgr/` | `LAPMGR.EXE` (Laptop Manager): processor speed (Auto / Eco / Performance) and temperature in the tray, the battery icon, Fn Lock, hiding empty card drives and their letters | works on the VAIO; the battery has only been seen as "no battery" |
+| `probe/` | `LAPPROBE.EXE` + `W98PROBE.VXD`: reads what a machine file for a new laptop is worked out from (the model, the BIOS's ACPI tables, the embedded controller's bytes, the backlight registers, the Fn keys' scan codes and events) and writes it next to itself. Read only; Setup does not install it | new: built, not yet run on a laptop |
 | `machine/` | `machine.h`, and `vaio_vpcw11.h`: every number that belongs to this laptop model | |
 | `tests/` | host tests | |
 | `tools/` | `mkvxd.py` (links a VxD without the DDK), `check_layers.sh` | |
