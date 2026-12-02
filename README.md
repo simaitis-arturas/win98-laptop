@@ -48,7 +48,7 @@ and builds the five files (default: `build/`). Needs `clang`, `python3` and
 
 ## What is not here
 
-`VAIOSETUP.EXE`, which installs these on a VAIO, is in the
+`SETUP.EXE`, which installs these on the computer, is in the
 [win98-pc](https://github.com/simaitis-arturas/win98-pc) repository, which keeps the built files from here
 (`machines/<model>/win98-laptop/`). No vendor file is in this repository, and
 none may be added.
