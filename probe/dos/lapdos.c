@@ -16,6 +16,9 @@
  *   LAPDOS          all of it
  *   LAPDOS /K       the keys only
  *   LAPDOS /N       all but the embedded controller
+ *   LAPDOS /S       Samsung's BIOS calls: what each "get" answers  (LAPSABI.TXT)
+ *   LAPDOS /B n     Samsung's BIOS call "set brightness" to n, 0-8 (LAPBRI.TXT);
+ *                   the one thing here that changes anything
  *
  * It runs in DOS because under Windows 98 (LAPPROBE.EXE) the computer froze
  * when Fn keys were pressed. Start the computer with F8, "Command prompt
@@ -411,6 +414,128 @@ static void sabi(void)
         str("  no signature in F0000h-FFFFFh\r\n");
 }
 
+/* ---- calling it. The interface's facts are those Linux's samsung-laptop
+ * driver documents for the "SwSmi@" kind: after the signature come the SMI
+ * port and three command bytes (call, open the data area, close it) and the
+ * far address of the data area; there go a magic word, the command, a
+ * completion byte (AAh when done) and eleven data bytes. */
+#define SABI_MAIN       0x5843
+#define SABI_DONE       0xAA
+
+static u8 peekb(u16 seg, u16 off)
+{
+    u8 v;
+    __asm__ volatile("pushw %%es\n\tmovw %1, %%es\n\tmovb %%es:(%%bx), %0\n\tpopw %%es"
+                     : "=q"(v) : "r"(seg), "b"(off));
+    return v;
+}
+
+static void pokeb(u16 seg, u16 off, u8 v)
+{
+    __asm__ volatile("pushw %%es\n\tmovw %0, %%es\n\tmovb %2, %%es:(%%bx)\n\tpopw %%es"
+                     : : "r"(seg), "b"(off), "q"(v) : "memory");
+}
+
+static u8 sabi_hdr[9];          /* what follows the signature */
+static u16 sabi_port, sabi_seg, sabi_off;
+
+static int sabi_find(void)
+{
+    u32 a = find(0xF0000, 0x100000, "SwSmi@", 6, 1);
+    u16 i;
+    if (!a || !phys_read(a, buf, 16))
+        return 0;
+    for (i = 0; i < 9; i++)
+        sabi_hdr[i] = buf[6 + i];
+    sabi_port = rd16(sabi_hdr);
+    sabi_off = rd16(sabi_hdr + 5);
+    sabi_seg = rd16(sabi_hdr + 7);
+    return 1;
+}
+
+/* one call; in: 11 bytes or 0. Returns the completion byte, the answer in out[11]. */
+static u8 sabi_call(u16 cmd, const u8 *in, u8 *out)
+{
+    u16 i;
+    u8 done;
+    outb(sabi_port, sabi_hdr[3]);                       /* open the data area */
+    pokeb(sabi_seg, sabi_off + 0, (u8)SABI_MAIN);
+    pokeb(sabi_seg, sabi_off + 1, (u8)(SABI_MAIN >> 8));
+    pokeb(sabi_seg, sabi_off + 2, (u8)cmd);
+    pokeb(sabi_seg, sabi_off + 3, (u8)(cmd >> 8));
+    pokeb(sabi_seg, sabi_off + 4, 0);
+    if (in)
+        for (i = 0; i < 11; i++)
+            pokeb(sabi_seg, sabi_off + 5 + i, in[i]);
+    outb(sabi_port, sabi_hdr[2]);                       /* the call */
+    outb(sabi_port, sabi_hdr[4]);                       /* close it again */
+    done = peekb(sabi_seg, sabi_off + 4);
+    for (i = 0; i < 11; i++)
+        out[i] = peekb(sabi_seg, sabi_off + 5 + i);
+    return done;
+}
+
+static void sabi_show(u16 cmd, const char *what, const u8 *in)
+{
+    u8 out[11], done;
+    u16 i;
+    str("  "); hex(cmd, 2); ch(' '); str(what); str(": ");
+    flush_line();
+    if (report >= 0)
+        dos_commit(report);             /* on the disk before the BIOS is called */
+    done = sabi_call(cmd, in, out);
+    if (done != SABI_DONE) { str("not done ("); hex(done, 2); str(") "); }
+    else if (out[0] == 0xFF) str("not known ");
+    else str("ok ");
+    for (i = 0; i < 11; i++) { ch(' '); hex(out[i], 2); }
+    nl();
+}
+
+static int sabi_open(void)
+{
+    if (!sabi_find()) {
+        str("  no \"SwSmi@\" signature: not this kind of Samsung BIOS\r\n");
+        return 0;
+    }
+    str("  port "); hex(sabi_port, 4); str(", call "); hex(sabi_hdr[2], 2);
+    str(", open "); hex(sabi_hdr[3], 2); str(", close "); hex(sabi_hdr[4], 2);
+    str(", data area "); hex(sabi_seg, 4); ch(':'); hex(sabi_off, 4); nl();
+    return 1;
+}
+
+static void sabi_gets(void)
+{
+    str("\r\n[Samsung BIOS calls]\r\n");
+    if (!sabi_open())
+        return;
+    sabi_show(0x10, "brightness (0-8)", 0);
+    sabi_show(0x12, "wireless button", 0);
+    sabi_show(0x2D, "backlight on", 0);
+    sabi_show(0x31, "performance level", 0);
+    sabi_show(0x65, "battery life extender", 0);
+    sabi_show(0x67, "USB charge", 0);
+    sabi_show(0x69, "wireless status", 0);
+}
+
+
+static void sabi_bright(u8 level)
+{
+    u8 in[11];
+    u16 i;
+    str("\r\n[Samsung BIOS call: set brightness "); dec(level); str("]\r\n");
+    if (!sabi_open())
+        return;
+    for (i = 0; i < 11; i++)
+        in[i] = 0;
+    in[0] = level;
+    sabi_show(0x10, "brightness before", 0);
+    backlight();
+    str("\r\n");
+    sabi_show(0x11, "set brightness", in);
+    sabi_show(0x10, "brightness after", 0);
+    backlight();
+}
+
 /* ------------------------------------------------------------ EC */
 
 #define EC_DATA     0x62
@@ -534,13 +659,37 @@ void dos_main(void)
 {
     const u8 *volatile psp = (const u8 *)0x80;
     const u8 *cmd = psp;                /* the command tail in our PSP */
-    int only_keys = 0, no_ec = 0, i;
+    int only_keys = 0, no_ec = 0, gets = 0, bright = -1, i;
     for (i = 1; i + 1 <= cmd[0]; i++)
         if (cmd[i] == '/') {
             u8 c = cmd[i + 1] & 0xDF;
             only_keys |= c == 'K';
             no_ec |= c == 'N';
+            gets |= c == 'S';
+            if (c == 'B') {
+                int j = i + 2;
+                while (j <= cmd[0] && cmd[j] == ' ')
+                    j++;
+                if (j <= cmd[0] && cmd[j] >= '0' && cmd[j] <= '8')
+                    bright = cmd[j] - '0';
+                else {
+                    str("LAPDOS /B n: n is the brightness, 0 to 8\r\n");
+                    return;
+                }
+            }
         }
+    if (gets || bright >= 0) {
+        report = dos_create(gets ? "LAPSABI.TXT" : "LAPBRI.TXT");
+        str("LAPDOS - Samsung's BIOS calls\r\n");
+        if (gets)
+            sabi_gets();
+        if (bright >= 0)
+            sabi_bright((u8)bright);
+        str("\r\nEnd of report.\r\n");
+        if (report >= 0)
+            dos_close(report);
+        return;
+    }
     report = dos_create(only_keys ? "LAPKEYS.TXT" : "LAPDOS.TXT");
     str("LAPDOS - what a laptop's machine file is worked out from (DOS)\r\n");
     if (report < 0)
