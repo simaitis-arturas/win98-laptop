@@ -8,6 +8,7 @@
 #              LAPMGR.EXE    Laptop Manager: processor speed, battery, card drives
 #   probe/     LAPPROBE.EXE  reads what a new laptop's machine file needs,
 #              W98PROBE.VXD  read only (not installed by Setup)
+#              LAPDOS.COM    the same from plain DOS
 #
 # for the machine in machine/ (MACHINE_FILE, default the VAIO VPCW11S1E).
 #
@@ -84,5 +85,7 @@ $CC $UCFLAGS -I"$P" -DRT_GUI -o "$out/LAPPROBE.EXE" "$P/lapprobe.c" "$here/commo
     $W98LINK -mwindows -Wl,--subsystem,windows:4.0 -e _WinMainCRTStartup \
     -lgdi32 -luser32 -lkernel32 -lgcc
 
-ls -l "$out/W98PROBE.VXD" "$out/LAPPROBE.EXE"
+"$P/dos/build.sh" "$out" >/dev/null     # LAPDOS.COM: the same from plain DOS
+
+ls -l "$out/W98PROBE.VXD" "$out/LAPPROBE.EXE" "$out/LAPDOS.COM"
 ls -l "$out/W98KEYS.VXD" "$out/W98CPU.VXD" "$out/FNKEYS.EXE" "$out/FNHOOK.DLL" "$out/LAPMGR.EXE"
